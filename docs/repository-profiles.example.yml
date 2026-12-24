@@ -1,0 +1,24 @@
+# Illustrative future profile schema. v0.1 does not consume these or dispatch.
+version: 1
+cloud_only: true
+automatic_purchases: false
+providers: [github, azure, heroku]
+repositories:
+  example-org/document-suite:
+    trust_boundary: company
+    tools: [uv, pytest, ruff, coverage]
+    preferred: github
+    requirements: [linux, x64]
+    preserve_required_checks: true
+  example-user/application-tracker:
+    trust_boundary: personal
+    tools: [uv, pytest, playwright, npm]
+    preferred: azure
+    requirements: [windows]
+    preserve_required_checks: true
+  example-user/documentation:
+    trust_boundary: personal
+    tools: [hugo, task, markdownlint]
+    preferred: heroku
+    requirements: [linux, low_memory]
+    eligible_after_benchmark: true

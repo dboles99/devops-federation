@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.pyc
+__pycache__/
+.venv/
+dist/
+build/
+*.egg-info/
+snapshots/
+audit.json
+federation-private/

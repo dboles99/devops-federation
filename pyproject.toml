@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devops-federation"
+version = "0.1.0"
+description = "Read-only cloud CI portfolio audit and cost planning"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6.0.2,<7", "fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+license = {text = "Apache-2.0"}
+[project.scripts]
+federation = "federation.cli:main"
+[tool.setuptools.packages.find]
+include = ["federation*"]
+[tool.setuptools.package-data]
+federation = ["static/*"]
