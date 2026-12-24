@@ -16,6 +16,12 @@ FLOW_TTL = 600
 SESSION_TTL = 8 * 3600
 MAX_ENTRIES = 1024
 
+class LoginError(ValueError):
+    """Fixed, non-secret diagnostic category; never include provider response."""
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
 class GitHubSignIn:
     def __init__(self, env=None, clock=time.monotonic, exchange=None):
         env = os.environ if env is None else env
@@ -61,15 +67,17 @@ class GitHubSignIn:
 
     def complete(self, flow, state, code):
         if not self.configured or not flow or not state or not code:
-            raise ValueError("Invalid login")
+            raise LoginError("missing_login_input")
         with self.lock:
             stored = self.flows.pop(flow, None)
-        if not stored or stored[0] <= self.clock() or not secrets.compare_digest(stored[1][0], state):
-            raise ValueError("Invalid login")
+        if not stored or stored[0] <= self.clock():
+            raise LoginError("login_expired_or_missing")
+        if not secrets.compare_digest(stored[1][0], state):
+            raise LoginError("state_mismatch")
         identity = self.exchange(code, stored[1][1])
         uid = str(identity.get("id", ""))
         if uid not in self.allowed:
-            raise ValueError("Account is not permitted")
+            raise LoginError("account_not_allowed")
         token = secrets.token_urlsafe(32)
         with self.lock:
             self._put(self.sessions, token, {"id": uid, "login": str(identity.get("login", ""))}, SESSION_TTL)
@@ -101,12 +109,23 @@ class GitHubSignIn:
                 result = json.loads(response.read(65536))
             token = result.get("access_token")
             # This dedicated OAuth app must never have access to repository scopes.
-            if not token or result.get("scope", "").strip():
-                raise ValueError("Unexpected OAuth authorization")
+            if not token:
+                # Only report preselected categories, never raw provider data.
+                reason = result.get("error")
+                raise LoginError({
+                    "incorrect_client_credentials": "oauth_client_credentials_invalid",
+                    "bad_verification_code": "oauth_code_invalid",
+                    "redirect_uri_mismatch": "oauth_callback_mismatch",
+                    "incorrect_code_verifier": "oauth_pkce_mismatch",
+                }.get(reason, "oauth_exchange_rejected"))
+            if (result.get("scope") or "").strip():
+                raise LoginError("unexpected_oauth_scope")
             request = Request("https://api.github.com/user",
                               headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
                                        "User-Agent": "devops-federation"})
             with opener.open(request, timeout=15) as response:
                 return json.loads(response.read(65536))
+        except LoginError:
+            raise
         except (OSError, ValueError, TypeError, KeyError):
-            raise ValueError("GitHub sign-in failed") from None
+            raise LoginError("oauth_provider_request_failed") from None

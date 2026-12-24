@@ -6,9 +6,9 @@ from fastapi.responses import FileResponse,JSONResponse,RedirectResponse,HTMLRes
 from fastapi.staticfiles import StaticFiles
 from .audit import inventory,plan
 from .demo import report
-from .auth import GitHubSignIn,FLOW_COOKIE,SESSION_COOKIE,FLOW_TTL,SESSION_TTL
+from .auth import GitHubSignIn,LoginError,FLOW_COOKIE,SESSION_COOKIE,FLOW_TTL,SESSION_TTL
 
-app=FastAPI(title="DevOps Federation",version="0.1.1",docs_url=None,redoc_url=None,openapi_url=None)
+app=FastAPI(title="DevOps Federation",version="0.1.2",docs_url=None,redoc_url=None,openapi_url=None)
 static=Path(__file__).parent/"static"
 app.mount("/static",StaticFiles(directory=static),name="static")
 lock=threading.Lock()
@@ -60,8 +60,10 @@ def login():
 @app.get("/auth/callback")
 def callback(request:Request,code:str="",state:str=""):
     try: token=identity.complete(request.cookies.get(FLOW_COOKIE),state,code)
+    except LoginError as exc:
+        response=HTMLResponse("<h1>Sign-in failed</h1><p>Diagnostic: "+exc.code+"</p><p><a href='/auth/login'>Try again</a>.</p>",status_code=403)
     except ValueError:
-        response=HTMLResponse("<h1>Sign-in failed</h1><p>This account may not be authorized. <a href='/auth/login'>Try again</a>.</p>",status_code=403)
+        response=HTMLResponse("<h1>Sign-in failed</h1><p>Sign-in unavailable. <a href='/auth/login'>Try again</a>.</p>",status_code=403)
     else:
         identity.logout(request.cookies.get(SESSION_COOKIE))
         response=RedirectResponse("/",status_code=303)
