@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "devops-federation"
-version = "0.1.0"
+version = "0.1.1"
 description = "Read-only cloud CI portfolio audit and cost planning"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2,<7", "fastapi>=0.115,<1", "uvicorn>=0.30,<1"]

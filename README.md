@@ -4,21 +4,25 @@ Cloud-only CI portfolio intelligence. Audit GitHub Actions, Azure DevOps and Her
 
 ## Quick start
 
-Deploy this repository as a **separate personal Heroku app** using the included Python requirements and Procfile. Start in demo mode without credentials. The browser dashboard uses fictional data until a live audit is explicitly requested.
+Deploy this repository as a **separate personal Heroku app** using the included Python requirements and Procfile. The local/demo mode is available only when no hosting or provider configuration is present. Hosted dashboards fail closed until account authentication is configured.
 
 For an authenticated private dashboard configure these Heroku config vars using the dashboard:
 
 | Variable | Purpose |
 |---|---|
-| FEDERATION_DASHBOARD_PASSWORD | A unique large random password (required for live refresh) |
+| FEDERATION_AUTH_MODE | github |
+| FEDERATION_OAUTH_CLIENT_ID | Dedicated GitHub OAuth App client ID |
+| FEDERATION_OAUTH_CLIENT_SECRET | OAuth client secret (keep in Heroku Config Vars) |
+| FEDERATION_OAUTH_CALLBACK | Exact HTTPS app URL followed by /auth/callback |
+| FEDERATION_GITHUB_USER_IDS | Comma-separated numeric GitHub account IDs explicitly allowed to sign in |
 | GITHUB_TOKEN | Read-only repository contents, metadata and Actions access; choose only authorized repos |
 | AZURE_DEVOPS_ORG | The organization name, not URL |
 | AZURE_DEVOPS_PAT | Project read and Build read only |
 | HEROKU_API_KEY | A protected account token; Heroku tokens may grant broader access than this GET-only client needs |
 
-Use HTTPS. Do not commit credentials or real audit exports. Keep company and personal instances/credentials separate. Check student-credit eligibility, plan capacity and costs before deploying; this repo never provisions Heroku resources itself. The application supports a single web process and one in-memory audit at a time; the snapshot is lost on restart. A protected persistent database and proper SSO are future work.
+Create a dedicated GitHub OAuth App with the same HTTPS callback URL. The sign-in flow requests no repository or other scopes and refuses unexpected scopes. The OAuth identity token is discarded after verifying the account ID and is separate from the read-only audit token. Use HTTPS. Do not commit credentials or real audit exports. Keep company and personal instances/credentials separate. Check student-credit eligibility, plan capacity and costs before deploying; this repo never provisions Heroku resources itself. The application supports a single web process and one in-memory audit at a time; the snapshot is lost on restart. Sessions are server-side, expire after eight hours or a dyno restart, and use secure cookies. A protected persistent database is future work.
 
-Once deployed, open the app, sign in with any username and the dashboard password, select **Refresh live audit**, wait for completion, and review repository findings and provider status. Refresh does not run code from any repository. The API calls can take several minutes for a large portfolio. Heroku may restart a dyno and interrupt a refresh.
+Once deployed, open the app, sign in using the allowed GitHub account, select **Refresh live audit**, wait for completion, and review repository findings and provider status. Refresh does not run code from any repository. The API calls can take several minutes for a large portfolio. Heroku may restart a dyno and interrupt a refresh.
 
 ### CLI on a cloud shell
 

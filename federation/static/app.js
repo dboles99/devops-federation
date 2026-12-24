@@ -9,7 +9,7 @@ function render(data){
  report=data.report;const p=report.providers||{};repos=p.github?.repositories||[];
  $('mode').textContent=report.mode==='demo'?'Fictional demo':'Live snapshot';
  $('period').textContent=(report.days||30)+'-day audit · '+new Date(report.generated_at).toLocaleString();
- $('notice').textContent=data.error||(data.refreshing?'Audit in progress. Results will update when complete.':report.mode==='demo'?'Demo data is fictional. Configure credentials and a dashboard password for a live audit.':'Read-only audit. Review truncation warnings and billing reports.');
+ $('notice').textContent=data.error||(data.refreshing?'Audit in progress. Results will update when complete.':report.mode==='demo'?'Demo data is fictional. Configure read-only credentials and sign in for a live audit.':'Read-only audit. Review truncation warnings and billing reports.');
  $('refresh').disabled=!!data.refreshing;
  const sum=(fn)=>repos.reduce((a,r)=>a+fn(r),0);
  node('kpis',[['Repositories',repos.length],['Runs observed',sum(r=>r.runs_observed||0)],['Sampled runs',sum(r=>r.sampled_runs||0)],['Workflow findings',sum(r=>findings(r).length)]].map(([n,v])=>{const e=elt('article',undefined,'kpi');e.append(elt('span',n,'muted'),elt('strong',v.toLocaleString()));return e}));
@@ -24,6 +24,9 @@ function renderRepos(){const filter=$('search').value.toLowerCase();node('repos'
 function show(r){const out=[elt('h3',r.name),elt('p','Cancelled: '+(r.cancelled||0)+' · Failed: '+(r.failed||0)+' · Same-commit repeat groups: '+(r.same_sha_workflow_groups||0)+' · Push/PR overlaps: '+(r.push_pr_overlap_groups||0),'muted')];for(const w of r.workflows||[]){out.push(elt('h3',w.path));for(const j of w.jobs||[])out.push(elt('p',j.name+' — '+j.runner+(j.matrix?' · matrix':''),'muted'));const ul=elt('ul');for(const f of w.findings||[])ul.append(elt('li',f.detail));out.push(ul)}for(const w of r.warnings||[])out.push(elt('p',w,'warning'));node('detail',out)}
 async function load(){try{const resp=await fetch('/api/audit');if(!resp.ok)throw Error();const d=await resp.json();render(d);if(d.refreshing)setTimeout(load,4000)}catch{$('notice').textContent='Could not load audit. Check authentication.'}}
 $('search').addEventListener('input',renderRepos);
-$('refresh').onclick=async()=>{try{const r=await fetch('/api/refresh',{method:'POST',headers:{'X-Federation-Refresh':'1'}});if(!r.ok)throw Error();load()}catch{$('notice').textContent='Live refresh unavailable. Configure a dashboard password and provider credentials.'}};
+$('refresh').onclick=async()=>{try{const r=await fetch('/api/refresh',{method:'POST',headers:{'X-Federation-Refresh':'1'}});if(!r.ok)throw Error();load()}catch{$('notice').textContent='Live refresh unavailable. Sign in and configure read-only provider credentials.'}};
 $('planning').onsubmit=async e=>{e.preventDefault();try{const params=new URLSearchParams(new FormData(e.target)),r=await fetch('/api/plan?'+params);if(!r.ok)throw Error();const x=await r.json(),wrap=elt('div',undefined,'plancards');for(const [k,n]of [['azure_windows','Azure Windows'],['azure_linux','Azure Linux'],['github_windows','GitHub Windows'],['github_linux','GitHub Linux'],['heroku_candidate_minutes','Heroku candidates'],['queued_windows','Queued Windows'],['queued_linux','Queued Linux']]){const c=elt('div',undefined,'result');c.append(elt('span',n,'muted'),elt('b',String(x[k])+' min'));wrap.append(c)}node('plan',[wrap,elt('p',x.notes.join(' '),'muted')])}catch{node('plan',[elt('p','Invalid plan inputs.','warning')])}};
 load();$('planning').requestSubmit();
+
+$('signout').onclick=async()=>{const r=await fetch('/auth/logout',{method:'POST',headers:{'X-Federation-Refresh':'1'}});if(r.ok)location.assign('/signed-out')};
+fetch('/api/session').then(r=>r.ok?r.json():null).then(d=>{if(d?.authenticated){$('identity').textContent=d.login;$('signout').hidden=false}}).catch(()=>{});

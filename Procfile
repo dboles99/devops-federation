@@ -1,1 +1,1 @@
-web: uvicorn federation.web:app --host 0.0.0.0 --port $PORT
+web: uvicorn federation.web:app --host 0.0.0.0 --port $PORT --no-access-log
