@@ -1,3 +1,4 @@
+# Historical v0.1 conceptual example; current private configuration uses JSON (routing-v02.md).
 # Illustrative future profile schema. v0.1 does not consume these or dispatch.
 version: 1
 cloud_only: true

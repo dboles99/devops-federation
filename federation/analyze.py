@@ -40,13 +40,21 @@ def analyze_workflow(path, content):
             if not isinstance(step,dict): continue
             use=str(step.get("uses","")).lower(); run=str(step.get("run","")).lower()
             opts=step.get("with",{}); opts=opts if isinstance(opts,dict) else {}
-            cache |= ("actions/cache" in use or "rust-cache" in use or "cache" in opts)
+            cache |= ("actions/cache" in use or "rust-cache" in use or str(opts.get("cache","")).lower() not in ("","false","none"))
+            if "actions/cache" in use:
+                key=str(opts.get("key",""))
+                if not key or "hashfiles(" not in key.lower():
+                    add("cache_key",f"{name}: cache key lacks a detected lockfile hash; verify invalidation and OS/toolchain separation.")
+            if ("setup-node" in use or "setup-python" in use or "setup-java" in use) and str(opts.get("cache","")).lower() in ("","false"):
+                add("setup_cache",f"{name}: setup action has no explicit cache option; inspect package-manager cache support.")
             install |= any(s in run for s in ["pip install","uv sync","npm ci","pnpm install","cargo build","bundle install","poetry install"])
             browser |= "playwright install" in run
             docker |= "docker/build-push-action" in use or "docker build" in run
             docker_cache |= "cache-from" in opts or "cache-to" in opts or "--cache-from" in run or "--cache-to" in run
         if install and not cache: add("dependency_cache",f"{name}: dependency install without an explicit detected cache.")
         if browser: add("browser_setup",f"{name}: browser installation detected; benchmark cached or prebuilt browsers.")
+        if len(steps)>0 and job.get("strategy") and isinstance(job.get("strategy"),dict) and job["strategy"].get("matrix"):
+            add("matrix_review",f"{name}: review matrix cardinality and redundant platform combinations; preserve coverage.")
         if docker and not docker_cache: add("docker_cache",f"{name}: container build without explicit cache configuration.")
         if "windows" in r.lower(): add("windows_runner",f"{name}: Windows runner; validate platform-specific tests before migration.")
         if "self-hosted" in r.lower(): add("self_hosted",f"{name}: self-hosted runner; verify cloud-only policy and availability.")
@@ -83,4 +91,4 @@ def repeated_runs(runs):
         if not r.get("head_sha") or not r.get("path"): continue
         k=(r["path"],r["head_sha"])
         groups.setdefault(k,[]).append(r)
-    return {"same_sha_workflow_groups":sum(len(v)>1 for v in groups.values()),"push_pr_overlap_groups":sum({"push","pull_request"}.issubset({x.get("event") for x in v}) for v in groups.values()),"cancelled":sum(x.get("conclusion")=="cancelled" for x in runs),"failed":sum(x.get("conclusion")=="failure" for x in runs)}
+    return {"duplicate_candidate_runs":sum(max(0,len(v)-1) for v in groups.values()),"same_sha_workflow_groups":sum(len(v)>1 for v in groups.values()),"push_pr_overlap_groups":sum({"push","pull_request"}.issubset({x.get("event") for x in v}) for v in groups.values()),"cancelled":sum(x.get("conclusion")=="cancelled" for x in runs),"failed":sum(x.get("conclusion")=="failure" for x in runs)}

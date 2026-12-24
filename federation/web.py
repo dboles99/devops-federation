@@ -6,16 +6,18 @@ from fastapi.responses import FileResponse,JSONResponse,RedirectResponse,HTMLRes
 from fastapi.staticfiles import StaticFiles
 from .audit import inventory,plan
 from .demo import report
+from .billing import configured_quotas
+from .routing import route_jobs
 from .auth import GitHubSignIn,LoginError,FLOW_COOKIE,SESSION_COOKIE,FLOW_TTL,SESSION_TTL
 
-app=FastAPI(title="DevOps Federation",version="0.1.2",docs_url=None,redoc_url=None,openapi_url=None)
+app=FastAPI(title="DevOps Federation",version="0.2.0",docs_url=None,redoc_url=None,openapi_url=None)
 static=Path(__file__).parent/"static"
 app.mount("/static",StaticFiles(directory=static),name="static")
 lock=threading.Lock()
 state={"report":report(),"refreshing":False,"error":None}
 identity=GitHubSignIn()
 # Hosted deployments and any configured provider credentials fail closed.
-demo_mode=not any(os.environ.get(k) for k in ("DYNO","FEDERATION_AUTH_MODE","FEDERATION_OAUTH_CLIENT_ID","FEDERATION_SNAPSHOT","GITHUB_TOKEN","AZURE_DEVOPS_PAT","HEROKU_API_KEY"))
+demo_mode=not any(os.environ.get(k) for k in ("DYNO","FEDERATION_AUTH_MODE","FEDERATION_OAUTH_CLIENT_ID","FEDERATION_SNAPSHOT","GITHUB_TOKEN","AZURE_DEVOPS_PAT","HEROKU_API_KEY","GITHUB_BILLING_TOKEN","FEDERATION_QUOTA_JSON","FEDERATION_ROUTING_PROFILES_JSON"))
 if identity.configured and os.environ.get("FEDERATION_SNAPSHOT"):
     try: state["report"]=json.loads(Path(os.environ["FEDERATION_SNAPSHOT"]).read_text())
     except (OSError,ValueError):state["error"]="Snapshot unavailable."
@@ -91,6 +93,8 @@ def logout(request:Request,_=Depends(access)):
 @app.get("/api/audit")
 def snapshot(_=Depends(access)):
     with lock: data=dict(state)
+    if data["report"].get("mode")=="live":
+        data["report"]={**data["report"],"quota":configured_quotas(os.environ)}
     return JSONResponse(data)
 
 @app.post("/api/refresh")
@@ -115,3 +119,21 @@ def refresh(request:Request,user=Depends(access)):
 def planning(linux:int=3600,windows:int=1700,github_credit:float=18,azure_minutes:int=1800,heroku_hours:int=1000,used_heroku_hours:float=0,portable_small:int=0,reserve:float=.1,_=Depends(access)):
     try:return plan(linux,windows,github_credit,azure_minutes,heroku_hours,used_heroku_hours,portable_small,reserve)
     except (ValueError,OverflowError):raise HTTPException(400,"Invalid planning inputs")
+
+def routing_profiles():
+    try:
+        profiles=json.loads(os.environ.get("FEDERATION_ROUTING_PROFILES_JSON") or "{}")
+        return profiles if isinstance(profiles,dict) else {}
+    except ValueError:return {}
+
+@app.get("/api/routing/profiles")
+def profiles(user=Depends(access)):
+    return {"profiles":sorted(routing_profiles()) if user else [],"mode":"planning_only"}
+
+@app.post("/api/routing/plan")
+def routing_plan(request:Request,jobs:list[dict],user=Depends(access)):
+    if not user or request.headers.get("x-federation-refresh")!="1":
+        raise HTTPException(403,"Explicit authenticated simulation required.")
+    try:return route_jobs(routing_profiles(),jobs,configured_quotas(os.environ))
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        raise HTTPException(400,"Invalid job or profile configuration.")

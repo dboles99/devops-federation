@@ -1,3 +1,5 @@
+> v0.1 architecture notes; see routing-v02.md for current audited routing capabilities.
+
 # Architecture
 
 One cloud app receives read-only requests from the dashboard, invokes GET-only adapters, creates a normalized snapshot and exposes its results. The browser does not receive provider credentials. Demo mode has zero provider calls.

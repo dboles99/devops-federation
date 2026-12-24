@@ -23,9 +23,25 @@ def paged_gh(client,path,key=None,limit=100,params=None):
 class GitHub:
     def __init__(self,token,client=None):
         self.client=client or Client("api.github.com",{"Authorization":f"Bearer {token}","Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
-    def audit(self,days=30,max_repos=100,max_runs=100,sample=10):
-        c=self.client; repos,truncated=paged_gh(c,"/user/repos",limit=max_repos,params={"affiliation":"owner,collaborator,organization_member","sort":"pushed","direction":"desc"})
-        results=[]
+    def audit(self,days=30,max_repos=100,max_runs=100,sample=10,explicit_repositories=None):
+        c=self.client; repos,truncated=([],False) if explicit_repositories else paged_gh(c,"/user/repos",limit=max_repos,params={"affiliation":"owner,collaborator,organization_member","sort":"pushed","direction":"desc"})
+        results=[]; inaccessible=[]
+        # Explicit targets cover selected private repositories omitted from discovery.
+        # Exact owner/name only; GET requests never widen token permissions.
+        if explicit_repositories:
+            import re
+            wanted=list(dict.fromkeys(explicit_repositories))
+            if len(wanted)>max_repos or any(not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",name) for name in wanted):
+                raise ValueError("Invalid explicit repository selection")
+            repos=[]
+            for full in wanted:
+                owner,name=full.split("/",1)
+                try:
+                    repo,_=c.get(f"/repos/{q(owner)}/{q(name)}")
+                    repos.append(repo)
+                except APIError as exc:
+                    inaccessible.append({"name":full,"status":"inaccessible","code":str(exc.code)})
+            truncated=False
         for repo in repos:
             full=repo["full_name"]; owner,name=full.split("/",1); p=f"/repos/{q(owner)}/{q(name)}"
             row={"name":full,"visibility":repo.get("visibility","private" if repo.get("private") else "public"),"archived":bool(repo.get("archived")),"workflows":[],"warnings":[],"runs_observed":0,"sampled_runs":0,"minutes":{}}
@@ -44,6 +60,10 @@ class GitHub:
             except APIError as e:
                 row["warnings"].append("Workflow directory missing or inaccessible" if e.code==404 else str(e))
             try:
+                cache,_=c.get(p+"/actions/cache/usage")
+                row["cache_usage"]={"status":"connected","bytes":cache.get("active_caches_size_in_bytes"),"count":cache.get("active_caches_count")}
+            except APIError:row["cache_usage"]={"status":"unavailable"}
+            try:
                 runs,limited=paged_gh(c,p+"/actions/runs","workflow_runs",max_runs,{"created":">="+stamp(now()-timedelta(days=days))})
                 row["runs_observed"]=len(runs); row["runs_truncated"]=limited; row.update(repeated_runs(runs))
                 completed=[r for r in runs if r.get("status")=="completed"]
@@ -58,7 +78,7 @@ class GitHub:
                         row["sampled_runs"]+=1
                     except APIError as e: row["warnings"].append(str(e))
             except APIError as e: row["warnings"].append(str(e))
-        return {"status":"connected","inventory_truncated":truncated,"repositories":results,"notes":["Observed sampled job minutes only; public standard runners and self-hosted minutes are not charged. Billing exports remain authoritative.","GitHub API limits filtered searches; increase limits or use narrower periods for a census."]}
+        return {"status":"connected","inventory_truncated":truncated,"repositories":results,"inaccessible_repositories":inaccessible,"visibility_counts":{"public":sum(r["visibility"]=="public" for r in results),"private":sum(r["visibility"]=="private" for r in results),"internal":sum(r["visibility"]=="internal" for r in results)},"notes":["Observed sampled job minutes only; public standard runners and self-hosted minutes are not charged. Billing exports remain authoritative.","GitHub API limits filtered searches; increase limits or use narrower periods for a census."]}
 
 class Azure:
     def __init__(self,org,pat,client=None):
@@ -83,9 +103,9 @@ class Azure:
             try:
                 builds,limited=self._pages(f"/{self.org}/{q(p['id'])}/_apis/build/builds",max_builds,{"minTime":stamp(now()-timedelta(days=days)),"queryOrder":"finishTimeDescending"})
                 row["builds_observed"]=len(builds);row["builds_truncated"]=limited
+                row.update(repeated_runs([{"head_sha":b.get("sourceVersion"),"path":str((b.get("definition") or {}).get("id","")),"event":b.get("reason"),"conclusion":{"failed":"failure","canceled":"cancelled"}.get(b.get("result"),b.get("result"))} for b in builds]))
                 for b in builds:
                     row["elapsed_build_minutes"]+=rounded_minutes(b.get("startTime"),b.get("finishTime")) or 0
-                    row["failed"]+=b.get("result")=="failed";row["cancelled"]+=b.get("result")=="canceled"
             except APIError as e:row["warnings"].append(str(e))
         return {"status":"connected","inventory_truncated":truncated,"projects":results,"notes":["Elapsed build duration is not hosted job billing and may include parallel stages. Use Azure usage/parallel-job settings to verify remaining quota."]}
 

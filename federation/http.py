@@ -22,7 +22,7 @@ class Client:
         if not path.startswith("/") or path.startswith("//") or "?" in path or "#" in path:
             raise ValueError("Expected relative API path")
         url = f"https://{self.host}{path}" + ("?" + urlencode(params) if params else "")
-        req = Request(url, headers={"User-Agent": "devops-federation/0.1", **self.headers, **(headers or {})}, method="GET")
+        req = Request(url, headers={"User-Agent": "devops-federation/0.2", **self.headers, **(headers or {})}, method="GET")
         try:
             with self.opener.open(req, timeout=self.timeout) as response:
                 raw = response.read(16_000_001)

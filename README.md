@@ -1,6 +1,6 @@
-# DevOps Federation v0.1
+# DevOps Federation v0.2
 
-Cloud-only CI portfolio intelligence. Audit GitHub Actions, Azure DevOps and Heroku from one read-only dashboard, identify workflow-cost patterns, and plan quota allocation. No repository changes, builds, deployments, purchases, or local runner execution are performed by this version.
+Cloud-only CI portfolio intelligence. Audit GitHub Actions, Azure DevOps and Heroku from one read-only dashboard, identify workflow-cost patterns, and plan quota allocation. The dashboard and audit are read-only; the optional cloud-only dispatcher is disabled by default and requires separate authorization, approved equivalent targets and a durable ledger. No infrastructure is provisioned.
 
 ## Quick start
 
@@ -16,6 +16,11 @@ For an authenticated private dashboard configure these Heroku config vars using 
 | FEDERATION_OAUTH_CALLBACK | Exact HTTPS app URL followed by /auth/callback |
 | FEDERATION_GITHUB_USER_IDS | Comma-separated numeric GitHub account IDs explicitly allowed to sign in |
 | GITHUB_TOKEN | Read-only repository contents, metadata and Actions access; choose only authorized repos |
+| GITHUB_REPOSITORIES | Optional exact owner/repo allowlist, including authorized private repositories |
+| GITHUB_BILLING_USERNAME | Account for the enhanced billing report |
+| GITHUB_BILLING_TOKEN | Separate fine-grained token with Plan read permission |
+| FEDERATION_QUOTA_JSON | Verified private quota snapshots (see routing guide) |
+| FEDERATION_ROUTING_PROFILES_JSON | Private approved equivalent job profiles |
 | AZURE_DEVOPS_ORG | The organization name, not URL |
 | AZURE_DEVOPS_PAT | Project read and Build read only |
 | HEROKU_API_KEY | A protected account token; Heroku tokens may grant broader access than this GET-only client needs |
@@ -44,7 +49,10 @@ Snapshot JSON is private. The audit command requires only the credentials for th
 - Azure project/build inventory, elapsed build durations (not billing).
 - Heroku app/dyno inventory; manual credit and Eco-hour planning.
 - Dashboard, JSON API, CLI, quota planner and synthetic demo.
-- Read-only provider requests; no workflow dispatch, changes or purchases.
+- Exact private-repository allowlists, denied-access reporting, and GitHub active cache usage when permitted.
+- Actual GitHub Actions gross/net/discount usage report and quantities by repository/SKU; separately verified quota balances for each provider.
+- Repeat-run candidates for GitHub and Azure, including same-commit and push/PR overlap. Cache key/setup, matrix, dependency and Docker recommendations; no automatic YAML rewrites.
+- Automatic route selection and dashboard simulation. Optional single-job dispatch CLI with separate credentials and durable deduplication; off by default.
 
 ## Accuracy and limits
 
@@ -56,7 +64,7 @@ GitHub and Azure minutes are not interchangeable; the planner models the allowan
 
 ## Across repositories
 
-No per-repository files are needed in v0.1. Use one central service per trust boundary. Future versions may add a repository profile and reusable workflows, but require explicit opt-in, checks equivalence, and independent authorization before dispatch. See [architecture](docs/architecture.md) and [example profiles](docs/repository-profiles.example.yml).
+No per-repository files are needed for auditing. Use separate scoped credentials and one central service per trust boundary. Routing requires a registered private profile, equivalent target workflows/pipelines and independently authorized dispatch. See the [v0.2 routing guide](docs/routing-v02.md). The older YAML example is conceptual only, not a supported configuration format.
 
 ## Test (remote development workspace or hosted CI)
 
@@ -65,7 +73,7 @@ pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-Test fixtures are synthetic and network-free. No integration smoke test is sent to actual provider accounts.
+Test fixtures are synthetic and network-free. No integration smoke test is sent to actual provider accounts. Dispatch is a one-job opt-in CLI, not a continuously running scheduler; no web endpoint can trigger it.
 
 ## License
 
